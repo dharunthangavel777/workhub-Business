@@ -23,5 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 
+
 # Copied code files containing secrets
 *source_code copy.txt
