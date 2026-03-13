@@ -112,7 +112,7 @@ const CreateJob = () => {
 
                 postImage: formData.postImage,
                 companyLogo: companyLogo,
-                status: 'pending',
+                status: 'approved',
                 createdAt: serverTimestamp(),
                 applicationsCount: 0,
                 isVerified: false,

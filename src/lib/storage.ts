@@ -1,41 +1,56 @@
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { storage } from "./firebase";
+import { supabase } from "./supabase";
 
-export const uploadFile = async (path: string, file: File): Promise<string> => {
-    // 15 second timeout for the entire operation
+/**
+ * Uploads a file to Supabase Storage and returns the public URL.
+ * Defaults to the 'avatars' bucket for profile images.
+ */
+export const uploadFile = async (path: string, file: File, bucket: string = 'avatars'): Promise<string> => {
+    // 60 second timeout for the entire operation
     const timeout = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Upload timed out after 15 seconds")), 15000)
+        setTimeout(() => reject(new Error("Upload timed out after 60 seconds")), 60000)
     );
 
     try {
-        if (!storage) throw new Error("Storage not initialized - check firebase.ts");
         if (!file) throw new Error("No file provided for upload");
 
-        console.log(`[Storage] Starting: ${path}`, { name: file.name, size: file.size });
-
-        const storageRef = ref(storage, path);
+        console.log(`[Supabase Storage] Starting: ${path} in bucket: ${bucket}`, { name: file.name, size: file.size });
 
         const uploadProcess = (async () => {
-            const result = await uploadBytes(storageRef, file);
-            console.log("[Storage] Bytes uploaded successfully");
-            const url = await getDownloadURL(storageRef);
-            console.log("[Storage] Download URL retrieved");
-            return url;
+            // Remove leading slash from path if present (Supabase prefers no leading slash)
+            const cleanPath = path.startsWith('/') ? path.substring(1) : path;
+
+            const { data, error } = await supabase.storage
+                .from(bucket)
+                .upload(cleanPath, file, {
+                    upsert: true,
+                    cacheControl: '3600'
+                });
+
+            if (error) {
+                console.error("[Supabase Storage] Upload Error:", error);
+                throw error;
+            }
+
+            console.log("[Supabase Storage] Upload successful:", data);
+
+            // Get the public URL for the uploaded file
+            const { data: { publicUrl } } = supabase.storage
+                .from(bucket)
+                .getPublicUrl(cleanPath);
+
+            console.log("[Supabase Storage] Public URL:", publicUrl);
+            return publicUrl;
         })();
 
-        const downloadUrl = await Promise.race([uploadProcess, timeout]);
+        const downloadUrl = await Promise.race([uploadProcess, timeout]) as string;
         return downloadUrl;
     } catch (error: any) {
-        console.error("[Storage] Utility Error:", error);
+        console.error("[Supabase Storage] Utility Error:", error);
 
-        if (error.code === 'storage/unauthorized') {
-            throw new Error("Permission Denied: Ensure Storage rules allow uploads.");
-        } else if (error.code === 'storage/quota-exceeded') {
-            throw new Error("Storage quota exceeded.");
-        } else if (error.code === 'storage/retry-limit-exceeded') {
-            throw new Error("Network timeout: Too many retries.");
+        if (error.message?.includes('storage/unauthorized') || error.status === 403) {
+            throw new Error("Permission Denied: Ensure Supabase Storage RLS rules allow uploads for 'anon' role.");
         }
-
+        
         throw error;
     }
 };

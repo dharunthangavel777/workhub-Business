@@ -124,7 +124,7 @@ const CreateProject = () => {
                 depositAmount: Number(formData.depositAmount),
                 proposalQuestions: proposalQuestions,
 
-                status: 'pending',
+                status: 'approved',
                 postType: 'project', // Fixed: 'project' instead of 'freelance'
                 createdAt: serverTimestamp(),
                 applicationsCount: 0,
