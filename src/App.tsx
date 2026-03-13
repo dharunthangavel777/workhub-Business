@@ -25,6 +25,7 @@ const queryClient = new QueryClient();
 
 import { useDashboard } from "@/context/DashboardContext";
 import { toast } from "sonner";
+import { useNotifications } from "./hooks/useNotifications";
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { user: firebaseUser, loading: authLoading } = useAuth();
@@ -67,6 +68,8 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
 const AppContent = () => {
   const location = useLocation();
+  const { user: firebaseUser } = useAuth();
+  useNotifications(firebaseUser?.uid);
   const showNavbar = location.pathname !== "/login";
   const showFooter = location.pathname !== "/login";
 
