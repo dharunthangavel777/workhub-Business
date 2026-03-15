@@ -38,7 +38,7 @@ export interface Project {
     depositPaid?: boolean;
     termsAndConditions?: string;
 
-    status: 'pending' | 'approved' | 'rejected' | 'open' | 'filled' | 'closed' | 'setup';
+    status: 'pending' | 'approved' | 'rejected' | 'open' | 'filled' | 'closed' | 'setup' | 'active' | 'completed' | 'disputed';
     createdAt: any;
     applicants?: Record<string, {
         status: string;

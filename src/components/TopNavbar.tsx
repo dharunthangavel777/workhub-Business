@@ -1,4 +1,4 @@
-import { Search, Bell, Menu, Briefcase, Users, UserCog, ChevronDown, User, LogOut } from "lucide-react";
+import { Search, Bell, Menu, Briefcase, Users, UserCog, ChevronDown, User, LogOut, MessageSquare, BarChart3, Search as SearchIcon } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -35,7 +35,7 @@ const TopNavbar = () => {
         }
     };
 
-    const isDarkBg = location.pathname === "/" || location.pathname.startsWith("/talents") || location.pathname === "/premium";
+    const isDarkBg = location.pathname === "/" || location.pathname.startsWith("/talents") || location.pathname === "/premium" || location.pathname === "/analytics" || location.pathname === "/messages";
 
     if (!user) return null;
 
@@ -85,8 +85,34 @@ const TopNavbar = () => {
                                     <span className="text-[12px] font-medium">Freelance Hub</span>
                                 </Link>
                             </DropdownMenuItem>
+                            <DropdownMenuItem asChild className="focus:bg-white/10 rounded-lg cursor-pointer">
+                                <Link to="/talents/discovery" className="flex items-center gap-2.5 py-2 px-3">
+                                    <SearchIcon className="size-3.5 text-amber-400" />
+                                    <span className="text-[12px] font-medium">Discovery Hub</span>
+                                </Link>
+                            </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
+
+                    <Link
+                        to="/messages"
+                        className={`px-4 py-1.5 rounded-full text-[12px] font-medium transition-all ${location.pathname === "/messages"
+                            ? (isDarkBg || isScrolled ? "bg-white/10 text-white" : "bg-slate-900 text-white")
+                            : (isDarkBg || isScrolled ? "text-white/60 hover:text-white" : "text-slate-500 hover:text-slate-900")
+                            }`}
+                    >
+                        Messages
+                    </Link>
+
+                    <Link
+                        to="/analytics"
+                        className={`px-4 py-1.5 rounded-full text-[12px] font-medium transition-all ${location.pathname === "/analytics"
+                            ? (isDarkBg || isScrolled ? "bg-white/10 text-white" : "bg-slate-900 text-white")
+                            : (isDarkBg || isScrolled ? "text-white/60 hover:text-white" : "text-slate-500 hover:text-slate-900")
+                            }`}
+                    >
+                        Analytics
+                    </Link>
 
                     <Link
                         to="/premium"
@@ -164,6 +190,9 @@ const TopNavbar = () => {
                                 <Link to="/" onClick={() => setMobileOpen(false)} className="text-lg font-medium">Dashboard</Link>
                                 <Link to="/talents/jobs" onClick={() => setMobileOpen(false)} className="text-lg font-medium">Job Hub</Link>
                                 <Link to="/talents/freelance" onClick={() => setMobileOpen(false)} className="text-lg font-medium">Freelance Hub</Link>
+                                <Link to="/talents/discovery" onClick={() => setMobileOpen(false)} className="text-lg font-medium">Talent Discovery</Link>
+                                <Link to="/messages" onClick={() => setMobileOpen(false)} className="text-lg font-medium">Messaging Hub</Link>
+                                <Link to="/analytics" onClick={() => setMobileOpen(false)} className="text-lg font-medium">Enterprise Analytics</Link>
                                 <Link to="/premium" onClick={() => setMobileOpen(false)} className="text-lg font-medium text-amber-500">Premium Upgrade</Link>
                                 <Link to="/settings" onClick={() => setMobileOpen(false)} className="text-lg font-medium">Settings</Link>
                             </div>

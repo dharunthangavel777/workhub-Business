@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { PageTransition } from "@/components/PageTransition";
 import {
     Globe, Clock, DollarSign,
-    ChevronLeft, CheckCircle2, Star, XCircle, Search, MapPin
+    ChevronLeft, CheckCircle2, Star, XCircle, Search, MapPin, MessageCircle, AlertCircle, TrendingUp
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { db } from "@/lib/firebase";
@@ -10,6 +10,7 @@ import { doc, onSnapshot, collection, query, where, getDocs } from "firebase/fir
 import type { Project } from "@/types/project";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
+import { BidComparisonView } from "@/components/BidComparisonView";
 
 interface Bid {
     id: string;
@@ -20,6 +21,27 @@ interface Bid {
     avatar: string;
     tags: string[];
     status: string;
+    proposal?: string;
+    deliveryTime?: string;
+    suggestedMilestones?: any[];
+}
+
+interface Milestone {
+    id: string;
+    projectId: string;
+    title: string;
+    description: string;
+    amount: number;
+    deadline: any;
+    status: string;
+    submissionNote?: string;
+    attachments?: string[];
+    submittedAt?: any;
+    approvedAt?: any;
+    revisionNote?: string;
+    createdAt: any;
+    workerAgreed: boolean;
+    workerAgreedAt?: any;
 }
 
 const Modal = ({ isOpen, onClose, title, children, onConfirm }: any) => {
@@ -46,14 +68,17 @@ const ProjectDetails = () => {
     const [project, setProject] = useState<Project | null>(null);
     const [bids, setBids] = useState<Bid[]>([]);
     const [contract, setContract] = useState<any>(null);
+    const [milestones, setMilestones] = useState<Milestone[]>([]);
     const [loading, setLoading] = useState(true);
 
     const [modalState, setModalState] = useState<{
         open: boolean;
-        type: 'Reject' | 'Shortlist' | 'Waitlist' | null;
+        type: 'Reject' | 'Shortlist' | 'Waitlist' | 'Revision' | 'Proposal' | null;
         userId: string | null;
         value: string;
+        data?: any;
     }>({ open: false, type: null, userId: null, value: "" });
+    const [showComparison, setShowComparison] = useState(false);
 
     useEffect(() => {
         if (!id) return;
@@ -77,7 +102,10 @@ const ProjectDetails = () => {
                         rating: bid.rating || 5.0,
                         avatar: (bid.applicantName || bid.name || "?").charAt(0).toUpperCase(),
                         tags: bid.skills || [],
-                        status: bid.status || "Pending"
+                        status: bid.status || "Pending",
+                        proposal: bid.proposal,
+                        deliveryTime: bid.deliveryTime,
+                        suggestedMilestones: bid.suggestedMilestones
                     } as Bid));
                     setBids(bidsData);
                 }
@@ -99,12 +127,24 @@ const ProjectDetails = () => {
                         }));
 
                         // Fetch contract for active project
-                        if (activeData.status === 'setup' || activeData.status === 'filled') {
+                        if (activeData.status === 'setup' || activeData.status === 'filled' || activeData.status === 'active' || activeData.status === 'completed' || activeData.status === 'disputed') {
                             const contractQuery = query(collection(db, "contracts"), where("projectId", "==", activeId));
                             getDocs(contractQuery).then(contractSnap => {
                                 if (!contractSnap.empty) {
                                     setContract({ id: contractSnap.docs[0].id, ...contractSnap.docs[0].data() });
                                 }
+                            });
+
+                            // Fetch milestones
+                            const milestonesQuery = query(collection(db, `projects/${activeId}/milestones`));
+                            onSnapshot(milestonesQuery, (milestoneSnap) => {
+                                const msData = milestoneSnap.docs.map(doc => ({
+                                    id: doc.id,
+                                    ...doc.data()
+                                })) as Milestone[];
+                                // Sort by creation or order if available
+                                msData.sort((a, b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
+                                setMilestones(msData);
                             });
                         }
                     }
@@ -122,10 +162,11 @@ const ProjectDetails = () => {
     const updateStatus = async (targetUserId: string, status: string, extraData?: string) => {
         if (!id || !user) return;
         try {
+            const token = await user.getIdToken();
             if (status === 'approved') {
-                const promise = fetch('https://work-hub-backend-production.up.railway.app/api/approveBid', {
+                const promise = fetch(`${import.meta.env.VITE_BACKEND_URL}/api/approveBid`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                     body: JSON.stringify({
                         postId: id,
                         workerId: targetUserId,
@@ -145,9 +186,9 @@ const ProjectDetails = () => {
                     error: (err) => err.message
                 });
             } else {
-                const promise = fetch('https://work-hub-backend-production.up.railway.app/api/updateApplicationStatus', {
+                const promise = fetch(`${import.meta.env.VITE_BACKEND_URL}/api/updateApplicationStatus`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                     body: JSON.stringify({
                         jobId: id,
                         targetUserId,
@@ -176,10 +217,11 @@ const ProjectDetails = () => {
     const depositFunds = async () => {
         if (!project || !user) return;
         try {
+            const token = await user.getIdToken();
             const depositAmount = project.depositAmount || project.budgetMin;
-            const promise = fetch('https://work-hub-backend-production.up.railway.app/api/processDeposit', {
+            const promise = fetch(`${import.meta.env.VITE_BACKEND_URL}/api/processDeposit`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                 body: JSON.stringify({
                     projectId: project.id,
                     amount: depositAmount
@@ -200,14 +242,76 @@ const ProjectDetails = () => {
         }
     };
 
-    const handleActionClick = (userId: string, type: 'Reject' | 'Shortlist' | 'Waitlist') => {
+    const handleActionClick = (userId: string, type: 'Reject' | 'Shortlist' | 'Waitlist' | 'Revision') => {
         setModalState({ open: true, type, userId, value: "" });
     };
 
     const confirmAction = async () => {
         if (!modalState.userId || !modalState.type) return;
-        await updateStatus(modalState.userId, modalState.type === 'Reject' ? 'Rejected' : (modalState.type === 'Shortlist' ? 'Shortlisted' : 'Waitlisted'), modalState.value);
+        if (modalState.type === 'Revision') {
+            await handleRejectMilestone(modalState.userId, modalState.value);
+        } else {
+            await updateStatus(modalState.userId, modalState.type === 'Reject' ? 'Rejected' : (modalState.type === 'Shortlist' ? 'Shortlisted' : 'Waitlisted'), modalState.value);
+        }
         setModalState({ open: false, type: null, userId: null, value: "" });
+    };
+
+    const handleApproveMilestone = async (milestoneId: string, amount: number) => {
+        if (!project || !user) return;
+        try {
+            const token = await user.getIdToken();
+            const promise = fetch(`${import.meta.env.VITE_BACKEND_URL}/api/releasePayment`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({
+                    projectId: project.id,
+                    amount: amount,
+                    milestoneId: milestoneId
+                })
+            }).then(async res => {
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Payment release failed');
+                return data;
+            });
+
+            toast.promise(promise, {
+                loading: 'Releasing payment...',
+                success: 'Payment released successfully!',
+                error: (err) => err.message
+            });
+        } catch (error) {
+            console.error("Error releasing payment:", error);
+            toast.error("An unexpected error occurred.");
+        }
+    };
+
+    const handleRejectMilestone = async (milestoneId: string, reason: string) => {
+        if (!project || !user) return;
+        try {
+            const token = await user.getIdToken();
+            const promise = fetch(`${import.meta.env.VITE_BACKEND_URL}/api/rejectMilestone`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({
+                    projectId: project.id,
+                    milestoneId: milestoneId,
+                    reason: reason
+                })
+            }).then(async res => {
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Rejection failed');
+                return data;
+            });
+
+            toast.promise(promise, {
+                loading: 'Requesting revision...',
+                success: 'Revision requested!',
+                error: (err) => err.message
+            });
+        } catch (error) {
+            console.error("Error requesting revision:", error);
+            toast.error("An unexpected error occurred.");
+        }
     };
 
     if (loading) {
@@ -338,16 +442,26 @@ const ProjectDetails = () => {
                                         </div>
                                     </div>
                                 </div>
-                            ) : (
+                            ) : (project?.status !== 'active' && project?.status !== 'completed' && project?.status !== 'disputed') ? (
                                 <div className="bg-white rounded-3xl border border-slate-100 shadow-xl overflow-hidden">
                                     <div className="p-6 md:p-8 border-b border-slate-50 flex items-center justify-between gap-4">
                                         <div className="space-y-1">
                                             <h2 className="text-xl font-medium text-slate-900">Expert Submissions</h2>
                                             <p className="text-xs text-slate-400 font-light">Active bids from top-tier specialists.</p>
                                         </div>
-                                        <span className="text-[11px] font-medium text-slate-400 uppercase bg-slate-50 px-3 py-1 rounded-lg border border-slate-100">
-                                            {bids.length} Total Bids
-                                        </span>
+                                        <div className="flex items-center gap-3">
+                                            {bids.length > 1 && (
+                                                <button 
+                                                    onClick={() => setShowComparison(true)}
+                                                    className="h-9 px-4 bg-slate-900 text-white rounded-lg text-[10px] font-medium hover:bg-slate-800 transition-all shadow-lg shadow-slate-900/10"
+                                                >
+                                                    Compare Bids
+                                                </button>
+                                            )}
+                                            <span className="text-[11px] font-medium text-slate-400 uppercase bg-slate-50 px-3 py-1 rounded-lg border border-slate-100">
+                                                {bids.length} Total Bids
+                                            </span>
+                                        </div>
                                     </div>
 
                                     <div className="divide-y divide-slate-50">
@@ -382,46 +496,61 @@ const ProjectDetails = () => {
                                                         <p className="text-lg font-semibold text-slate-900">{bid.bid}</p>
                                                         <p className="text-[10px] text-slate-400 font-medium uppercase tracking-widest">Quote</p>
                                                     </div>
-                                                    {bid.status === 'Pending' || bid.status === 'Waitlisted' || bid.status === 'Shortlisted' ? (
-                                                        <div className="flex gap-2">
-                                                            <button
-                                                                onClick={() => handleActionClick(bid.id, 'Reject')}
-                                                                className="p-2 text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all"
-                                                                title="Reject"
-                                                            >
-                                                                <XCircle className="size-5" />
-                                                            </button>
-                                                            {bid.status !== 'Waitlisted' && (
+                                                    <div className="flex gap-2">
+                                                        <button 
+                                                            onClick={() => setModalState({ open: true, type: 'Proposal', userId: bid.id, value: bid.proposal || "", data: bid })}
+                                                            className="h-10 px-4 bg-indigo-50 text-indigo-600 rounded-xl text-[11px] font-medium hover:bg-indigo-100 transition-all"
+                                                        >
+                                                            View Proposal
+                                                        </button>
+                                                        <Link
+                                                            to={`/messages?userId=${bid.id}`}
+                                                            className="p-2.5 bg-slate-50 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all"
+                                                            title="Message Expert"
+                                                        >
+                                                            <MessageCircle className="size-4" />
+                                                        </Link>
+                                                        {bid.status === 'Pending' || bid.status === 'Waitlisted' || bid.status === 'Shortlisted' ? (
+                                                            <>
                                                                 <button
-                                                                    onClick={() => handleActionClick(bid.id, 'Waitlist')}
-                                                                    className="p-2 text-slate-300 hover:text-amber-500 hover:bg-amber-50 rounded-lg transition-all"
-                                                                    title="Waitlist"
+                                                                    onClick={() => handleActionClick(bid.id, 'Reject')}
+                                                                    className="p-2.5 text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all"
+                                                                    title="Reject"
                                                                 >
-                                                                    <MapPin className="size-5" />
+                                                                    <XCircle className="size-5" />
                                                                 </button>
-                                                            )}
-                                                            {bid.status !== 'Shortlisted' && (
+                                                                {bid.status !== 'Waitlisted' && (
+                                                                    <button
+                                                                        onClick={() => handleActionClick(bid.id, 'Waitlist')}
+                                                                        className="p-2 text-slate-300 hover:text-amber-500 hover:bg-amber-50 rounded-lg transition-all"
+                                                                        title="Waitlist"
+                                                                    >
+                                                                        <MapPin className="size-5" />
+                                                                    </button>
+                                                                )}
+                                                                {bid.status !== 'Shortlisted' && (
+                                                                    <button
+                                                                        onClick={() => handleActionClick(bid.id, 'Shortlist')}
+                                                                        className="p-2 text-slate-300 hover:text-emerald-500 hover:bg-emerald-50 rounded-lg transition-all"
+                                                                        title="Shortlist"
+                                                                    >
+                                                                        <CheckCircle2 className="size-5" />
+                                                                    </button>
+                                                                )}
                                                                 <button
-                                                                    onClick={() => handleActionClick(bid.id, 'Shortlist')}
-                                                                    className="p-2 text-slate-300 hover:text-emerald-500 hover:bg-emerald-50 rounded-lg transition-all"
-                                                                    title="Shortlist"
+                                                                    onClick={() => updateStatus(bid.id, "approved")}
+                                                                    className="h-10 px-5 bg-slate-900 text-white rounded-xl text-[11px] font-medium hover:bg-emerald-600 transition-all shadow-lg"
                                                                 >
-                                                                    <CheckCircle2 className="size-5" />
+                                                                    Hire
                                                                 </button>
-                                                            )}
-                                                            <button
-                                                                onClick={() => updateStatus(bid.id, "approved")}
-                                                                className="h-10 px-5 bg-slate-900 text-white rounded-xl text-[11px] font-medium hover:bg-emerald-600 transition-all shadow-lg"
-                                                            >
-                                                                Accept Bid
-                                                            </button>
-                                                        </div>
-                                                    ) : (
-                                                        <span className={`px-4 py-2 rounded-xl text-[11px] font-medium uppercase ${bid.status === 'approved' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-500'
-                                                            }`}>
-                                                            {bid.status}
-                                                        </span>
-                                                    )}
+                                                            </>
+                                                        ) : (
+                                                            <span className={`px-4 py-2 rounded-xl text-[11px] font-medium uppercase ${bid.status === 'approved' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-500'
+                                                                }`}>
+                                                                {bid.status}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </div>
                                         ))}
@@ -433,7 +562,127 @@ const ProjectDetails = () => {
                                         )}
                                     </div>
                                 </div>
-                            )}
+                            ) : (project?.status === 'active' || project?.status === 'completed' || project?.status === 'disputed') ? (
+                                <div className="bg-white rounded-3xl border border-slate-100 shadow-xl overflow-hidden">
+                                    <div className="p-6 md:p-8 border-b border-slate-50 flex items-center justify-between gap-4">
+                                        <span className={`text-[11px] font-medium uppercase px-3 py-1 rounded-lg border ${project?.status === 'completed' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-indigo-50 text-indigo-600 border-indigo-100'}`}>
+                                            {project?.status}
+                                        </span>
+                                    </div>
+
+                                    {/* Project Performance Metrics */}
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-6 md:p-8 bg-slate-50/50 border-b border-slate-50">
+                                        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
+                                            <div className="flex items-center gap-2 text-slate-400 mb-2">
+                                                <TrendingUp className="size-4" />
+                                                <span className="text-[10px] font-bold uppercase tracking-wider">Progress</span>
+                                            </div>
+                                            <div className="flex items-end justify-between">
+                                                <p className="text-2xl font-bold text-slate-900">
+                                                    {Math.round((milestones.filter(m => m.status === 'paid').length / (milestones.length || 1)) * 100)}%
+                                                </p>
+                                                <span className="text-[10px] text-slate-400 font-medium">Milestones</span>
+                                            </div>
+                                        </div>
+                                        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
+                                            <div className="flex items-center gap-2 text-emerald-500 mb-2">
+                                                <CheckCircle2 className="size-4" />
+                                                <span className="text-[10px] font-bold uppercase tracking-wider">Secure Escrow</span>
+                                            </div>
+                                            <div className="flex items-end justify-between">
+                                                <p className="text-2xl font-bold text-emerald-600">
+                                                    ₹{milestones.reduce((acc, m) => acc + (m.status !== 'paid' ? m.amount : 0), 0)}
+                                                </p>
+                                                <span className="text-[10px] text-emerald-400 font-medium">Locked</span>
+                                            </div>
+                                        </div>
+                                        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
+                                            <div className="flex items-center gap-2 text-rose-500 mb-2">
+                                                <AlertCircle className="size-4" />
+                                                <span className="text-[10px] font-bold uppercase tracking-wider">Action Required</span>
+                                            </div>
+                                            <div className="flex items-end justify-between">
+                                                <p className="text-2xl font-bold text-rose-600">
+                                                    {milestones.filter(m => m.status === 'submitted').length}
+                                                </p>
+                                                <span className="text-[10px] text-rose-400 font-medium">Reviews</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="divide-y divide-slate-50">
+                                        {milestones.map((milestone, idx) => (
+                                            <div key={milestone.id} className="p-6 md:p-8 hover:bg-slate-50/50 transition-colors">
+                                                <div className="flex flex-col md:flex-row gap-6">
+                                                    <div className="size-12 rounded-full bg-slate-100 flex items-center justify-center shrink-0">
+                                                        <span className="text-sm font-medium text-slate-400">{idx + 1}</span>
+                                                    </div>
+                                                    <div className="flex-1 space-y-4">
+                                                        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                                                            <div className="space-y-1">
+                                                                <h3 className="text-base font-medium text-slate-900">{milestone.title}</h3>
+                                                                <p className="text-sm text-slate-500 font-light leading-relaxed">
+                                                                    {milestone.description}
+                                                                </p>
+                                                            </div>
+                                                            <div className="text-left md:text-right shrink-0">
+                                                                <p className="text-lg font-semibold text-emerald-600">₹{milestone.amount}</p>
+                                                                <p className="text-xs text-slate-400 font-medium uppercase tracking-wider mt-1">{milestone.status}</p>
+                                                            </div>
+                                                        </div>
+
+                                                        {milestone.status === 'submitted' && (
+                                                            <div className="mt-6 p-4 bg-amber-50 rounded-2xl border border-amber-100 space-y-4">
+                                                                <div className="space-y-2">
+                                                                    <p className="text-[10px] font-medium text-amber-600 uppercase tracking-wider">Submission Notes</p>
+                                                                    <p className="text-sm text-slate-700">{milestone.submissionNote || "No notes provided."}</p>
+                                                                </div>
+                                                                {milestone.attachments && milestone.attachments.length > 0 && (
+                                                                    <div className="space-y-2">
+                                                                        <p className="text-[10px] font-medium text-amber-600 uppercase tracking-wider">Attachments</p>
+                                                                        <div className="flex flex-wrap gap-2">
+                                                                            {milestone.attachments.map((url, i) => (
+                                                                                <a key={i} href={url} target="_blank" rel="noreferrer" className="text-xs text-indigo-600 hover:underline">Link {i + 1}</a>
+                                                                            ))}
+                                                                        </div>
+                                                                    </div>
+                                                                )}
+                                                                <div className="flex flex-wrap gap-3 pt-4 border-t border-amber-200/50">
+                                                                    <button
+                                                                        onClick={() => handleActionClick(milestone.id, 'Revision')}
+                                                                        className="px-6 py-2 bg-white text-slate-700 border border-slate-200 rounded-xl text-xs font-medium hover:bg-slate-50 transition-all"
+                                                                    >
+                                                                        Request Revision
+                                                                    </button>
+                                                                    <button
+                                                                        onClick={() => handleApproveMilestone(milestone.id, milestone.amount)}
+                                                                        className="px-6 py-2 bg-emerald-600 text-white rounded-xl text-xs font-medium hover:bg-emerald-500 shadow-lg shadow-emerald-500/20 transition-all"
+                                                                    >
+                                                                        Approve & Release Payment
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        )}
+
+                                                        {milestone.status === 'revisionRequested' && milestone.revisionNote && (
+                                                            <div className="mt-4 p-4 bg-rose-50 rounded-2xl border border-rose-100 space-y-1">
+                                                                <p className="text-[10px] font-medium text-rose-600 uppercase tracking-wider">Requested Revision</p>
+                                                                <p className="text-sm text-slate-700">{milestone.revisionNote}</p>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                        {milestones.length === 0 && (
+                                            <div className="p-12 text-center text-slate-400">
+                                                <Search className="size-8 mx-auto mb-4 opacity-20" />
+                                                <p className="text-sm">No milestones found.</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            ) : null}
                         </div>
 
                         {/* Sidebar */}
@@ -459,25 +708,96 @@ const ProjectDetails = () => {
             <Modal
                 isOpen={modalState.open}
                 onClose={() => setModalState({ ...modalState, open: false })}
-                title={modalState.type === 'Reject' ? "Reject Proposal" : (modalState.type === 'Shortlist' ? "Shortlist Expert" : "Waitlist Expert")}
-                onConfirm={confirmAction}
+                title={
+                    modalState.type === 'Reject' ? "Reject Proposal" : 
+                    modalState.type === 'Shortlist' ? "Shortlist Expert" : 
+                    modalState.type === 'Revision' ? "Request Revision" : 
+                    modalState.type === 'Proposal' ? "Freelancer Proposal" :
+                    "Waitlist Expert"
+                }
+                onConfirm={modalState.type === 'Proposal' ? () => updateStatus(modalState.userId || "", 'approved') : confirmAction}
             >
-                <div className="space-y-4">
-                    <p className="text-sm text-slate-500 font-light">
-                        {modalState.type === 'Reject'
-                            ? "Please provide a short reason for rejection. This will be shown to the candidate."
-                            : (modalState.type === 'Shortlist'
+                {modalState.type === 'Proposal' ? (
+                    <div className="space-y-6 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
+                        <div className="flex items-center justify-between p-4 bg-indigo-50 rounded-2xl border border-indigo-100">
+                            <div>
+                                <p className="text-[10px] text-indigo-400 font-bold uppercase tracking-widest">Proposed Amount</p>
+                                <p className="text-xl font-bold text-indigo-600">{modalState.data?.bid}</p>
+                            </div>
+                            <div className="text-right">
+                                <p className="text-[10px] text-indigo-400 font-bold uppercase tracking-widest">Delivery Time</p>
+                                <p className="text-lg font-semibold text-indigo-900">{modalState.data?.deliveryTime || 'N/A'}</p>
+                            </div>
+                        </div>
+
+                        <div className="space-y-2">
+                             <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Cover Letter / Proposal</p>
+                             <div className="p-5 bg-slate-50 rounded-2xl border border-slate-100">
+                                 <p className="text-sm text-slate-700 leading-relaxed italic whitespace-pre-wrap">
+                                     "{modalState.value || "No proposal text provided."}"
+                                 </p>
+                             </div>
+                        </div>
+
+                        {modalState.data?.suggestedMilestones && modalState.data.suggestedMilestones.length > 0 && (
+                            <div className="space-y-3">
+                                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Proposed Milestones ({modalState.data.suggestedMilestones.length})</p>
+                                <div className="space-y-2">
+                                    {modalState.data.suggestedMilestones.map((ms: any, i: number) => (
+                                        <div key={i} className="p-3 bg-white border border-slate-100 rounded-xl flex items-center justify-between shadow-sm">
+                                            <div className="flex items-center gap-3">
+                                                <div className="size-6 bg-slate-100 rounded-full flex items-center justify-center text-[10px] font-bold text-slate-400">
+                                                    {i + 1}
+                                                </div>
+                                                <p className="text-xs font-medium text-slate-700">{ms.title}</p>
+                                            </div>
+                                            <p className="text-xs font-bold text-emerald-600">₹{ms.amount}</p>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        
+                        <p className="text-[11px] text-slate-400 text-center font-light pt-2">
+                            Accepting this proposal will initiate the project setup and contract signing phase.
+                        </p>
+                    </div>
+                ) : (
+                    <div className="space-y-4">
+                        <p className="text-sm text-slate-500 font-light">
+                            {modalState.type === 'Reject'
+                                ? "Please provide a short reason for rejection. This will be shown to the candidate."
+                                : modalState.type === 'Shortlist'
                                 ? "Draft a personalized greeting letter for the expert. This will be shown in a premium format."
-                                : "The candidate will be moved to the waitlist. You can add an optional note.")}
-                    </p>
-                    <textarea
-                        value={modalState.value}
-                        onChange={(e) => setModalState({ ...modalState, value: e.target.value })}
-                        placeholder={modalState.type === 'Reject' ? "Reason for rejection..." : (modalState.type === 'Shortlist' ? "Dear Expert, we are impressed by your portfolio..." : "Note for waitlist...")}
-                        className="w-full h-32 p-4 bg-slate-50 border border-slate-100 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-100 outline-none transition-all resize-none"
-                    />
-                </div>
+                                : modalState.type === 'Revision'
+                                ? "Explain what needs to be revised or improved. This will be shown to the expert."
+                                : "The candidate will be moved to the waitlist. You can add an optional note."}
+                        </p>
+                        <textarea
+                            value={modalState.value}
+                            onChange={(e) => setModalState({ ...modalState, value: e.target.value })}
+                            placeholder={
+                                modalState.type === 'Reject' ? "Reason for rejection..." : 
+                                modalState.type === 'Shortlist' ? "Dear Expert, we are impressed by your portfolio..." : 
+                                modalState.type === 'Revision' ? "Please adjust the design to include..." : 
+                                "Note for waitlist..."
+                            }
+                            className="w-full h-32 p-4 bg-slate-50 border border-slate-100 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-100 outline-none transition-all resize-none"
+                        />
+                    </div>
+                )}
             </Modal>
+
+            {showComparison && (
+                <BidComparisonView 
+                    bids={bids}
+                    onClose={() => setShowComparison(false)}
+                    onHire={(userId) => {
+                        setShowComparison(false);
+                        updateStatus(userId, 'approved');
+                    }}
+                />
+            )}
         </PageTransition>
     );
 };

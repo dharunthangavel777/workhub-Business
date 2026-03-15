@@ -9,19 +9,18 @@ import {
     Award,
     Star,
     Activity as ActivityIcon,
-    Bell,
-    Clock,
     Building2,
     Shield,
     Users,
-    ChevronRight,
-    Search as SearchIcon
+    Search as SearchIcon,
+    MessageSquare,
+    BarChart3
 } from "lucide-react";
 import { useDashboard } from "@/context/DashboardContext";
 import { useState, useEffect } from "react";
-import { collection, query, where, orderBy, limit, onSnapshot } from "firebase/firestore";
+import { collection, query, where, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import type { Activity } from "@/types/activity";
+import { Link } from "react-router-dom";
 
 const container = {
     hidden: { opacity: 0 },
@@ -36,8 +35,6 @@ const item = {
 const Index = () => {
     const { user, loading } = useDashboard();
     const [ownerStats, setOwnerStats] = useState({ jobs: 0, projects: 0 });
-    const [activities, setActivities] = useState<Activity[]>([]);
-    const [activitiesLoading, setActivitiesLoading] = useState(true);
     const isOwner = user?.role === 'businessOwner' || user?.role === 'admin';
 
     useEffect(() => {
@@ -56,40 +53,7 @@ const Index = () => {
         };
     }, [user?.uid, isOwner]);
 
-    useEffect(() => {
-        if (!user?.uid) return;
 
-        const activitiesQuery = query(
-            collection(db, "notifications"),
-            where("userId", "==", user.uid),
-            orderBy("createdAt", "desc"),
-            limit(8)
-        );
-
-        const unsubscribe = onSnapshot(activitiesQuery, (snapshot) => {
-            let docs = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            } as Activity));
-
-            // Strict filtering: Business Owners should only see business-related operations
-            if (isOwner) {
-                // Filter out personal seeker activity (applying to jobs, bids)
-                docs = docs.filter(a =>
-                    !['job_application_sent', 'bid_placed', 'job_seeker_auth'].includes(a.type as any) &&
-                    !a.title.toLowerCase().includes('application sent')
-                );
-            }
-
-            setActivities(docs);
-            setActivitiesLoading(false);
-        }, (error) => {
-            console.error("Error fetching activities:", error);
-            setActivitiesLoading(false);
-        });
-
-        return () => unsubscribe();
-    }, [user?.uid, isOwner]);
 
     if (loading) {
         return (
@@ -162,18 +126,6 @@ const Index = () => {
         },
     ];
 
-    const formatTimestamp = (ts: any) => {
-        if (!ts) return 'Just now';
-        const date = ts.toDate ? ts.toDate() : new Date(ts);
-        const now = new Date();
-        const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-
-        if (diffInSeconds < 60) return `${diffInSeconds}s ago`;
-        if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)}m ago`;
-        if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)}h ago`;
-        return date.toLocaleDateString();
-    };
-
     return (
         <PageTransition>
             <div className="min-h-screen bg-[#F8F9FE]">
@@ -208,6 +160,33 @@ const Index = () => {
 
                 {/* Main Content */}
                 <div className="max-w-[1400px] mx-auto px-6 md:px-12 -mt-8 pb-20 relative z-20 space-y-6">
+                    {/* Enterprise Modules */}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+                        <Link to="/talents/discovery" className="group p-8 bg-white border border-slate-100 rounded-[32px] hover:shadow-2xl hover:shadow-indigo-500/10 transition-all">
+                            <div className="size-14 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-600 mb-6 group-hover:scale-110 transition-transform">
+                                <SearchIcon className="size-6" />
+                            </div>
+                            <h3 className="text-xl font-medium text-slate-900 mb-2">Talent Discovery</h3>
+                            <p className="text-slate-500 text-sm font-light">Find and recruit top-tier professionals for your upcoming ventures.</p>
+                        </Link>
+
+                        <Link to="/messages" className="group p-8 bg-white border border-slate-100 rounded-[32px] hover:shadow-2xl hover:shadow-emerald-500/10 transition-all">
+                            <div className="size-14 bg-emerald-50 rounded-2xl flex items-center justify-center text-emerald-600 mb-6 group-hover:scale-110 transition-transform">
+                                <MessageSquare className="size-6" />
+                            </div>
+                            <h3 className="text-xl font-medium text-slate-900 mb-2">Messaging Hub</h3>
+                            <p className="text-slate-500 text-sm font-light">Real-time collaboration with your workforce and project partners.</p>
+                        </Link>
+
+                        <Link to="/analytics" className="group p-8 bg-white border border-slate-100 rounded-[32px] hover:shadow-2xl hover:shadow-amber-500/10 transition-all">
+                            <div className="size-14 bg-amber-50 rounded-2xl flex items-center justify-center text-amber-600 mb-6 group-hover:scale-110 transition-transform">
+                                <BarChart3 className="size-6" />
+                            </div>
+                            <h3 className="text-xl font-medium text-slate-900 mb-2">Enterprise Analytics</h3>
+                            <p className="text-slate-500 text-sm font-light">Gain deep insights into your business performance and ROI tracking.</p>
+                        </Link>
+                    </div>
+
                     {/* Stats Grid */}
                     <motion.div
                         variants={container}

@@ -103,7 +103,7 @@ const JobDetails = () => {
             // If status is "Approved", we use the approveBid endpoint to create the project/contract
             if (status === 'Approved') {
                 const app = applications.find(a => a.id === targetUserId);
-                const promise = fetch('https://work-hub-backend-production.up.railway.app/api/approveBid', {
+                const promise = fetch(`${import.meta.env.VITE_BACKEND_URL}/api/approveBid`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -129,7 +129,7 @@ const JobDetails = () => {
                 return;
             }
 
-            const response = await fetch('https://work-hub-backend-production.up.railway.app/api/updateApplicationStatus', {
+            const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/updateApplicationStatus`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

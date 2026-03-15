@@ -7,11 +7,14 @@ import { db } from "@/lib/firebase";
 import { doc, updateDoc } from "firebase/firestore";
 import { uploadFile } from "@/lib/storage";
 import { toast } from "sonner";
+import { WithdrawalModal } from "@/components/WithdrawalModal";
+import { Wallet } from "lucide-react";
 
 const Profile = () => {
     const navigate = useNavigate();
     const { user } = useDashboard();
     const [uploading, setUploading] = useState(false);
+    const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     if (!user) return null;
@@ -152,6 +155,36 @@ const Profile = () => {
 
                         {/* Professional Metrics */}
                         <div className="space-y-8">
+                            <div className="p-6 bg-white border border-slate-100 rounded-[32px] shadow-sm hover:shadow-xl hover:shadow-indigo-500/5 transition-all group">
+                                <div className="flex items-center justify-between mb-6">
+                                    <div className="size-12 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white transition-all duration-500">
+                                        <Wallet className="size-6" />
+                                    </div>
+                                    <div className="text-right">
+                                        <p className="text-[10px] font-medium uppercase tracking-widest text-slate-400 mb-1">Available Balance</p>
+                                        <p className="text-2xl font-semibold text-slate-900">₹{(user.walletBalance || 0).toLocaleString()}</p>
+                                    </div>
+                                </div>
+                                
+                                <div className="grid grid-cols-2 gap-3 mb-6">
+                                    <div className="p-3 bg-slate-50 rounded-2xl">
+                                        <p className="text-[9px] font-medium uppercase tracking-widest text-slate-400 mb-1">Total Earnings</p>
+                                        <p className="text-sm font-semibold text-slate-700">₹{(user.totalEarnings || 0).toLocaleString()}</p>
+                                    </div>
+                                    <div className="p-3 bg-slate-50 rounded-2xl">
+                                        <p className="text-[9px] font-medium uppercase tracking-widest text-slate-400 mb-1">Pending</p>
+                                        <p className="text-sm font-semibold text-slate-700">₹{(user.pendingClearance || 0).toLocaleString()}</p>
+                                    </div>
+                                </div>
+
+                                <button 
+                                    onClick={() => setIsWithdrawModalOpen(true)}
+                                    className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-medium shadow-lg shadow-indigo-600/20 transition-all active:scale-[0.98]"
+                                >
+                                    Withdraw Funds
+                                </button>
+                            </div>
+
                             <h2 className="text-sm font-medium text-slate-900 uppercase tracking-[0.2em] mb-6">Expertise Focus</h2>
                             <div className="grid grid-cols-2 gap-4">
                                 {(user.skills && user.skills.length > 0 ? user.skills : ['Add Skills', 'Add Expertise']).map(skill => (
@@ -175,6 +208,12 @@ const Profile = () => {
                     </div>
                 </div>
             </div>
+
+            <WithdrawalModal 
+                isOpen={isWithdrawModalOpen}
+                onClose={() => setIsWithdrawModalOpen(false)}
+                balance={user.walletBalance || 0}
+            />
         </PageTransition>
     );
 };
